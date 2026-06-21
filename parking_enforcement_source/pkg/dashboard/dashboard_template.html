@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bengaluru Parking Enforcement Intelligence</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0A0E13; --panel:#111923; --panel2:#0D141C; --line:#1D2A36;
+  --ink:#E7EEF5; --mut:#7E8C9C; --mut2:#566370;
+  --crit:#FF4A39; --high:#FF9E1B; --med:#F4C430; --mon:#28C2B2;
+  --amber:#FF9E1B;
+  --mono:'JetBrains Mono',monospace; --disp:'Space Grotesk',sans-serif; --body:'Inter',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);
+  -webkit-font-smoothing:antialiased;line-height:1.5;
+  background-image:radial-gradient(circle at 18% -10%,rgba(255,158,27,.06),transparent 45%),
+    radial-gradient(circle at 95% 5%,rgba(40,194,178,.05),transparent 40%);}
+.wrap{max-width:1320px;margin:0 auto;padding:22px 20px 60px}
+
+/* header */
+header{display:flex;justify-content:space-between;align-items:flex-end;
+  border-bottom:1px solid var(--line);padding-bottom:18px;gap:20px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:14px}
+.sig{width:34px;height:34px;flex:none;position:relative}
+.sig span{position:absolute;left:50%;width:9px;height:9px;border-radius:50%;transform:translateX(-50%)}
+.sig span:nth-child(1){top:0;background:var(--crit);box-shadow:0 0 10px var(--crit)}
+.sig span:nth-child(2){top:12px;background:var(--high)}
+.sig span:nth-child(3){top:24px;background:var(--mon)}
+h1{font-family:var(--disp);font-weight:700;font-size:21px;letter-spacing:-.01em;line-height:1.1}
+.sub{color:var(--mut);font-size:12px;font-family:var(--mono);margin-top:3px;letter-spacing:.02em}
+.meta{text-align:right;font-family:var(--mono);font-size:11px;color:var(--mut2);line-height:1.7}
+.meta b{color:var(--mut);font-weight:500}
+
+/* kpi strip */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:22px 0}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:15px 16px;position:relative;overflow:hidden}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--amber)}
+.kpi.k2::before{background:var(--crit)} .kpi.k3::before{background:var(--high)}
+.kpi.k4::before{background:var(--mon)} .kpi.k5::before{background:var(--med)}
+.kpi .v{font-family:var(--mono);font-weight:700;font-size:26px;letter-spacing:-.02em}
+.kpi .l{color:var(--mut);font-size:11px;margin-top:4px;line-height:1.35}
+.kpi .v small{font-size:13px;color:var(--mut);font-weight:500}
+
+/* main grid */
+.grid{display:grid;grid-template-columns:1fr 392px;gap:14px;margin-top:6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.card .hd{display:flex;justify-content:space-between;align-items:center;
+  padding:12px 16px;border-bottom:1px solid var(--line)}
+.card .hd h2{font-family:var(--disp);font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.card .hd .tag{font-family:var(--mono);font-size:10px;color:var(--mut2)}
+#map{height:520px;width:100%;background:#0D141C}
+.leaflet-popup-content-wrapper{background:#0F1722;color:var(--ink);border:1px solid var(--line);border-radius:8px;font-family:var(--body)}
+.leaflet-popup-tip{background:#0F1722;border:1px solid var(--line)}
+.pop b{font-family:var(--disp);font-size:13px} .pop .r{font-family:var(--mono);font-size:11px;color:var(--mut);margin-top:5px;line-height:1.6}
+.pop .chip{display:inline-block;font-family:var(--mono);font-size:10px;padding:1px 6px;border-radius:4px;margin-top:6px}
+
+/* priority list */
+.plist{height:520px;overflow-y:auto}
+.plist::-webkit-scrollbar{width:8px}.plist::-webkit-scrollbar-thumb{background:#22303d;border-radius:4px}
+.row{display:grid;grid-template-columns:34px 1fr auto;gap:10px;align-items:center;
+  padding:11px 14px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+.row:hover,.row:focus{background:#16212c;outline:none}
+.row .rk{font-family:var(--mono);font-size:12px;color:var(--mut2);text-align:right}
+.row .nm{font-size:13px;font-weight:500;line-height:1.25}
+.row .st{font-family:var(--mono);font-size:10px;color:var(--mut);margin-top:3px}
+.row .sc{font-family:var(--mono);font-weight:700;font-size:15px;text-align:right;display:flex;align-items:center;gap:7px;justify-content:flex-end}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}
+
+/* lower split */
+.split{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+@media(max-width:1080px){.split{grid-template-columns:1fr}}
+
+/* clock signature */
+.clockwrap{padding:18px 16px;display:flex;gap:18px;align-items:center}
+.clockwrap svg{flex:none}
+.ctext h3{font-family:var(--disp);font-size:15px;margin-bottom:8px}
+.ctext p{font-size:12.5px;color:var(--mut);line-height:1.6}
+.ctext .big{font-family:var(--mono);color:var(--crit);font-weight:700;font-size:15px}
+
+/* methodology bars */
+.method{padding:16px}
+.mrow{display:grid;grid-template-columns:120px 1fr 42px;gap:10px;align-items:center;margin-bottom:11px}
+.mrow .ml{font-size:12px;color:var(--mut)}
+.mbar{height:7px;background:#1A2530;border-radius:4px;overflow:hidden}
+.mbar i{display:block;height:100%;background:linear-gradient(90deg,var(--amber),#FFD23F);border-radius:4px}
+.mrow .mv{font-family:var(--mono);font-size:11px;color:var(--mut);text-align:right}
+
+/* insight band */
+.insight{margin-top:14px;background:linear-gradient(135deg,#1A1410,#12161d);
+  border:1px solid #3A2A14;border-radius:12px;padding:20px 22px;display:flex;gap:18px;align-items:flex-start}
+.insight .ic{font-family:var(--mono);font-weight:700;color:var(--crit);font-size:30px;line-height:1;flex:none}
+.insight h3{font-family:var(--disp);font-size:16px;margin-bottom:7px}
+.insight p{font-size:13px;color:var(--mut);line-height:1.65;max-width:90ch}
+.insight b{color:var(--ink)}
+
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:16px;
+  font-family:var(--mono);font-size:11px;color:var(--mut2);line-height:1.7}
+
+@media(max-width:920px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}
+  #map{height:380px}.plist{height:auto;max-height:480px}.meta{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="sig"><span></span><span></span><span></span></div>
+      <div>
+        <h1>Parking Enforcement Intelligence</h1>
+        <div class="sub" id="subline">BENGALURU · DETECT · QUANTIFY · DEPLOY</div>
+      </div>
+    </div>
+    <div class="meta" id="meta"></div>
+  </header>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="hd"><h2>Impact-Ranked Hotspot Map</h2><span class="tag">size = volume · colour = priority</span></div>
+      <div id="map"></div>
+    </div>
+    <div class="card">
+      <div class="hd"><h2>Enforcement Priority Queue</h2><span class="tag" id="qcount"></span></div>
+      <div class="plist" id="plist"></div>
+    </div>
+  </div>
+
+  <div class="split">
+    <div class="card">
+      <div class="hd"><h2>Enforcement Clock</h2><span class="tag">tickets logged by hour (IST)</span></div>
+      <div class="clockwrap">
+        <svg id="clock" width="190" height="190" viewBox="0 0 190 190"></svg>
+        <div class="ctext">
+          <h3>The 3 PM cliff</h3>
+          <p><span class="big" id="cliffstat">1.0%</span> of all tickets are logged after 15:00. Illegal parking does not stop in the evening — this is an <b style="color:var(--ink)">enforcement blind spot</b>, not a quiet period. We treat the time field as a record of <i>current patrol activity</i>, never as violation time.</p>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="hd"><h2>Impact Score Composition</h2><span class="tag">every input is in-dataset</span></div>
+      <div class="method" id="method"></div>
+    </div>
+  </div>
+
+  <div class="insight">
+    <div class="ic">!</div>
+    <div>
+      <h3>Why this beats a naïve heatmap</h3>
+      <p>The provided timestamps share an identical seconds value across all 298,450 rows and collapse to near-zero after 3 PM — proof they record <b>when patrols log tickets</b>, not when violations occur. A heatmap of this data just re-draws today's patrol routes. Our Congestion Impact Score is built only on signals that survive that bias — violation volume, statistical significance (Getis-Ord Gi*), junction chokepoints, BTP's own road-criticality taxonomy, vehicle footprint and recurrence — so it points enforcement at <b>real geography</b>, including the evening hours the current system never sees.</p>
+    </div>
+  </div>
+
+  <footer>
+    METHOD · 115,396 approved parking violations · DBSCAN density clusters (60 m, min 25) ·
+    Getis-Ord Gi* significance on 150 m grid · 100% CSV-derived, no external datasets ·
+    Built for Gridlock Hackathon 2.0 — Round 2 (Flipkart × Bengaluru Traffic Police)
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const DATA = __DATA__;
+const COL = {Critical:'#FF4A39',High:'#FF9E1B',Medium:'#F4C430',Monitor:'#28C2B2'};
+const S = DATA.summary, H = DATA.hotspots;
+
+/* KPIs */
+const fmt = n => n.toLocaleString('en-IN');
+document.getElementById('meta').innerHTML =
+  `<b>DATASET</b> Jan–May police violations (anon)<br><b>WINDOW</b> ${S.date_min} → ${S.date_max}<br><b>SCOPE</b> ${S.stations} police stations`;
+document.getElementById('kpis').innerHTML = [
+  ['k1',fmt(S.total),'verified parking<br>violations mapped'],
+  ['k2',S.hotspots,'density hotspots<br>(DBSCAN clusters)'],
+  ['k3',S.sig99,'hotspots significant<br>at 99% (Gi* z≥2.58)'],
+  ['k4',S.at_junction+'<small>%</small>','sit at a named<br>BTP junction'],
+  ['k5',S.after3pm+'<small>%</small>','logged after 3 PM<br>(blind spot)'],
+].map(([c,v,l])=>`<div class="kpi ${c}"><div class="v">${v}</div><div class="l">${l}</div></div>`).join('');
+
+/* map */
+const map = L.map('map',{zoomControl:true,attributionControl:false}).setView([12.972,77.594],12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(map);
+const markers={};
+H.forEach(h=>{
+  const r = 4 + Math.sqrt(h.n)*0.9;
+  const m = L.circleMarker([h.lat,h.lng],{
+    radius:Math.min(r,30),color:COL[h.tier],weight:1.2,
+    fillColor:COL[h.tier],fillOpacity:.45
+  }).addTo(map);
+  m.bindPopup(`<div class="pop"><b>#${h.rank} · ${h.label}</b>
+    <div class="chip" style="background:${COL[h.tier]}22;color:${COL[h.tier]}">${h.tier.toUpperCase()} · IMPACT ${h.impact}</div>
+    <div class="r">Violations&nbsp;&nbsp;${fmt(h.n)}<br>Police station&nbsp;&nbsp;${h.station}
+    <br>Top vehicle&nbsp;&nbsp;${h.top_vehicle}<br>At junction&nbsp;&nbsp;${Math.round(h.junction_frac*100)}%
+    <br>Gi* z-score&nbsp;&nbsp;${h.giz.toFixed(1)}</div></div>`);
+  markers[h.rank]=m;
+});
+
+/* priority queue */
+document.getElementById('qcount').textContent = H.length+' zones';
+document.getElementById('plist').innerHTML = H.slice(0,40).map(h=>`
+  <div class="row" tabindex="0" data-rk="${h.rank}">
+    <div class="rk">${String(h.rank).padStart(2,'0')}</div>
+    <div><div class="nm">${h.label}</div><div class="st">${h.station} · ${fmt(h.n)} viol · ${h.top_vehicle}</div></div>
+    <div class="sc" style="color:${COL[h.tier]}"><span class="dot" style="background:${COL[h.tier]}"></span>${h.impact}</div>
+  </div>`).join('');
+document.querySelectorAll('.row').forEach(el=>{
+  const go=()=>{const rk=+el.dataset.rk;map.flyTo(markers[rk].getLatLng(),16,{duration:.8});markers[rk].openPopup();};
+  el.addEventListener('click',go);
+  el.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
+});
+
+/* enforcement clock (signature) */
+(()=>{
+  const hrs=DATA.hours, mx=Math.max(...hrs), cx=95,cy=95,R0=34,R1=82;
+  let svg='';
+  // ring guide
+  svg+=`<circle cx="${cx}" cy="${cy}" r="${R1}" fill="none" stroke="#1A2530" stroke-width="1"/>`;
+  svg+=`<circle cx="${cx}" cy="${cy}" r="${R0}" fill="none" stroke="#1A2530" stroke-width="1"/>`;
+  hrs.forEach((v,h)=>{
+    const a0=(h/24)*2*Math.PI - Math.PI/2, a1=((h+1)/24)*2*Math.PI - Math.PI/2;
+    const rr=R0+(R1-R0)*(v/mx);
+    const col = h>=15 ? '#FF4A39' : (h>=8&&h<=11 ? '#FF9E1B' : '#3E5566');
+    const p=(r,a)=>`${cx+r*Math.cos(a)},${cy+r*Math.sin(a)}`;
+    svg+=`<path d="M${p(R0,a0)} L${p(rr,a0)} A${rr} ${rr} 0 0 1 ${p(rr,a1)} L${p(R0,a1)} A${R0} ${R0} 0 0 0 ${p(R0,a0)} Z"
+      fill="${col}" opacity="${h>=15?.95:.8}"/>`;
+  });
+  // 3PM marker
+  const am=(15/24)*2*Math.PI-Math.PI/2;
+  svg+=`<line x1="${cx}" y1="${cy}" x2="${cx+R1*Math.cos(am)}" y2="${cy+R1*Math.sin(am)}" stroke="#FF4A39" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+  svg+=`<text x="${cx+(R1+8)*Math.cos(am)}" y="${cy+(R1+8)*Math.sin(am)}" fill="#FF4A39" font-size="9" font-family="JetBrains Mono" text-anchor="middle" dy="3">3PM</text>`;
+  svg+=`<text x="${cx}" y="${cy-2}" fill="#7E8C9C" font-size="8" font-family="JetBrains Mono" text-anchor="middle">24-HR</text>`;
+  svg+=`<text x="${cx}" y="${cy+9}" fill="#E7EEF5" font-size="9" font-family="JetBrains Mono" text-anchor="middle">LOGGING</text>`;
+  document.getElementById('clock').innerHTML=svg;
+  document.getElementById('cliffstat').textContent=S.after3pm+'%';
+})();
+
+/* methodology bars */
+const M=[['Violation volume',24],['Statistical significance',20],['Junction chokepoint',16],
+  ['Road criticality',15],['Recurrence',15],['Vehicle footprint',10]];
+document.getElementById('method').innerHTML=M.map(([l,w])=>`
+  <div class="mrow"><div class="ml">${l}</div>
+  <div class="mbar"><i style="width:${w/24*100}%"></i></div>
+  <div class="mv">${w}%</div></div>`).join('');
+</script>
+</body>
+</html>
